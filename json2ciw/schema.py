@@ -698,7 +698,7 @@ class ProcessModel(BaseModel):
                     arrival_id = f"Arrivals_{node_id}_{class_id}"
                     arr_label = (
                         f"{class_label}"
-                        + "</br>"
+                        + "<br/>"
                         + self._format_dist(dist, context="arrival")
                     )
                     lines.append(f'    {arrival_id}("{arr_label}")')
@@ -709,7 +709,7 @@ class ProcessModel(BaseModel):
         #     dist_info = self._summarise_distribution_spec(
         #         activity.service_distribution, context="service"
         #     )
-        #     label = f"{activity.name}</br>{dist_info}"
+        #     label = f"{activity.name}<br/>{dist_info}"
         #     lines.append(f'    {node_id}["{label}"]')
         # --- Activity nodes v1.0.0 handles queue capacities---
         blocking_ids: list[str] = []
@@ -718,20 +718,20 @@ class ProcessModel(BaseModel):
             dist_info = self._summarise_distribution_spec(
                 activity.service_distribution, context="service"
             )
-            label = f"{activity.name}</br>{dist_info}"
+            label = f"{activity.name}<br/>{dist_info}"
 
             if activity.queue_capacity == 0:
-                label += "</br>No queue (blocking)"
+                label += "<br/>No queue (blocking)"
                 blocking_ids.append(node_id)
             elif activity.queue_capacity is not None and not show_queues:
-                label += f"</br>Queue capacity: {activity.queue_capacity}"
+                label += f"<br/>Queue capacity: {activity.queue_capacity}"
 
             # Queue node (vertical cylinder) sits in front of the activity.
             # With queues shown, a finite capacity is shown on the queue.
             if has_queue_node(activity):
                 queue_label = "Queue"
                 if activity.queue_capacity is not None:
-                    queue_label += f"</br>Capacity: {activity.queue_capacity}"
+                    queue_label += f"<br/>Capacity: {activity.queue_capacity}"
                 lines.append(f'    Queue_{node_id}[("{queue_label}")]')
 
             lines.append(f'    {node_id}["{label}"]')
@@ -761,7 +761,7 @@ class ProcessModel(BaseModel):
                     activity.renege_distribution,
                     context="renege",
                 )
-                lines.append(f' {renege_id}{{{{"Renege</br>{renege_info}"}}}}')
+                lines.append(f' {renege_id}{{{{"Renege<br/>{renege_info}"}}}}')
 
         # --- Resource nodes ---
         if include_resources:
