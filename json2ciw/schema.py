@@ -587,6 +587,7 @@ class ProcessModel(BaseModel):
         *,
         include_resources: bool = True,
         show_class_arrivals: bool = True,
+        show_queues: bool = False,
     ) -> str:
         """Convert the process model to a Mermaid flowchart.
 
@@ -598,6 +599,12 @@ class ProcessModel(BaseModel):
             Whether to render separate arrival nodes for each customer class
             when class-specific arrival distributions are defined, by default
             `True`.
+        show_queues : bool, optional
+            Whether to render an explicit queue node in front of each
+            activity, by default `False`. Arrival and transition edges then
+            point at the queue, which feeds the activity. Activities with
+            ``queue_capacity=0`` (blocking) have no queueing space, so they
+            get no queue node and are entered directly.
 
         Returns
         -------
@@ -618,15 +625,21 @@ class ProcessModel(BaseModel):
         - **Stadium** ``([ ])``: The terminal ``Exit`` node.
         - **Double circle** ``(( ))``: Resource nodes, rendered when
         ``include_resources=True``.
+        - **Cylinder** ``[( )]``: Queue nodes, rendered in front of each
+        non-blocking activity when ``show_queues=True``. A finite
+        ``queue_capacity`` is shown on the queue node instead of the
+        activity node.
 
         Transition edges with probability < 1.0 are labelled with the
-        percentage. Renege edges are always dashed (``-.->``). Resource
-        seize/release edges are dashed with text labels.
+        percentage. Renege edges are always dashed (``-.->``) and, when
+        queues are shown, leave from the queue rather than the activity.
+        Resource seize/release edges are dashed with text labels.
 
         Examples
         --------
         >>> print(model.to_mermaid())
         >>> model.to_mermaid(include_resources=False)
+        >>> model.to_mermaid(show_queues=True)
         """
     
         lines = ["graph TD"]
@@ -648,6 +661,23 @@ class ProcessModel(BaseModel):
             """
             node_id = name.replace(" ", "_").replace("-", "_")
             return re.sub(r"[_()\[\]{}<>]+", "_", node_id).strip("_")
+
+        activities_by_name = {a.name: a for a in self.activities}
+
+        def has_queue_node(activity: Activity) -> bool:
+            """Return whether a queue node is drawn for this activity."""
+            return show_queues and activity.queue_capacity != 0
+
+        def entry_node_id(activity_name: str) -> str:
+            """Return the node that incoming edges should point at.
+
+            This is the activity's queue node when one is drawn, otherwise
+            the activity node itself.
+            """
+            node_id = make_node_id(activity_name)
+            if has_queue_node(activities_by_name[activity_name]):
+                return f"Queue_{node_id}"
+            return node_id
 
         entry_activities = [a for a in self.activities if a.arrival_distribution]
 
@@ -693,8 +723,16 @@ class ProcessModel(BaseModel):
             if activity.queue_capacity == 0:
                 label += "</br>No queue (blocking)"
                 blocking_ids.append(node_id)
-            elif activity.queue_capacity is not None:
+            elif activity.queue_capacity is not None and not show_queues:
                 label += f"</br>Queue capacity: {activity.queue_capacity}"
+
+            # Queue node (vertical cylinder) sits in front of the activity.
+            # With queues shown, a finite capacity is shown on the queue.
+            if has_queue_node(activity):
+                queue_label = "Queue"
+                if activity.queue_capacity is not None:
+                    queue_label += f"</br>Capacity: {activity.queue_capacity}"
+                lines.append(f'    Queue_{node_id}[("{queue_label}")]')
 
             lines.append(f'    {node_id}["{label}"]')
 
@@ -743,14 +781,22 @@ class ProcessModel(BaseModel):
             node_id = make_node_id(activity.name)
             arr_spec = activity.arrival_distribution
 
+            target_id = entry_node_id(activity.name)
+
             if isinstance(arr_spec, Distribution) or not show_class_arrivals:
                 arrival_id = f"Arrivals_{node_id}"
-                lines.append(f"    {arrival_id} --> {node_id}")
+                lines.append(f"    {arrival_id} --> {target_id}")
             else:
                 for class_name, _, _ in self._iter_distribution_spec(arr_spec):
                     class_id = make_node_id(class_name)
                     arrival_id = f"Arrivals_{node_id}_{class_id}"
-                    lines.append(f"    {arrival_id} --> {node_id}")
+                    lines.append(f"    {arrival_id} --> {target_id}")
+
+        # --- Edges: queue to activity ---
+        for activity in self.activities:
+            if has_queue_node(activity):
+                node_id = make_node_id(activity.name)
+                lines.append(f"    Queue_{node_id} --> {node_id}")
 
         # --- Edges: resource seize/release ---
         if include_resources:
@@ -765,7 +811,11 @@ class ProcessModel(BaseModel):
             if activity.renege_distribution:
                 node_id = make_node_id(activity.name)
                 renege_id = f"Renege_{node_id}"
-                lines.append(f"    {node_id} -.-> {renege_id}")
+                # Customers renege while waiting, so leave from the queue
+                # when one is drawn.
+                lines.append(
+                    f"    {entry_node_id(activity.name)} -.-> {renege_id}"
+                )
 
         # --- Edges: transitions ---
         # updated in v1.0.0 to include dotted for edges with blocking... 
@@ -775,7 +825,7 @@ class ProcessModel(BaseModel):
         for transition in self.transitions:
             source_id = make_node_id(transition.source)
             target_id = (
-                make_node_id(transition.target)
+                entry_node_id(transition.target)
                 if transition.target != "Exit"
                 else "Exit"
             )
@@ -809,7 +859,11 @@ class ProcessModel(BaseModel):
 
 
     def display_diagram(
-            self, *, include_resources: bool = True, show_class_arrivals: bool = True
+        self,
+        *,
+        include_resources: bool = True,
+        show_class_arrivals: bool = True,
+        show_queues: bool = False,
     ) -> None:
         """Display the Mermaid diagram in a notebook.
 
@@ -817,17 +871,32 @@ class ProcessModel(BaseModel):
         ----------
         include_resources : bool, optional
             Whether to include resource nodes, by default `True`.
+        show_class_arrivals : bool, optional
+            Whether to render separate arrival nodes for each customer
+            class, by default `True`.
+        show_queues : bool, optional
+            Whether to render a queue node in front of each activity, by
+            default `False`.
 
-        """ 
+        """
 
         prefix = "```mermaid \n"
         postfix = " \n```"
-        mermaid_code = self.to_mermaid(include_resources=include_resources, show_class_arrivals=show_class_arrivals)
+        mermaid_code = self.to_mermaid(
+            include_resources=include_resources,
+            show_class_arrivals=show_class_arrivals,
+            show_queues=show_queues,
+        )
 
         display(Markdown(prefix + mermaid_code + postfix))
 
     def save_diagram(
-        self, filename: str, *, include_resources: bool = True, show_class_arrivals: bool = True
+        self,
+        filename: str,
+        *,
+        include_resources: bool = True,
+        show_class_arrivals: bool = True,
+        show_queues: bool = False,
     ) -> None:
         """Save the Mermaid diagram to a file.
 
@@ -837,9 +906,19 @@ class ProcessModel(BaseModel):
             Output filename (e.g., "diagram.mmd").
         include_resources : bool, optional
             Whether to include resource nodes, by default `True`.
+        show_class_arrivals : bool, optional
+            Whether to render separate arrival nodes for each customer
+            class, by default `True`.
+        show_queues : bool, optional
+            Whether to render a queue node in front of each activity, by
+            default `False`.
 
         """
-        mermaid_code = self.to_mermaid(include_resources=include_resources, show_class_arrivals=show_class_arrivals)
+        mermaid_code = self.to_mermaid(
+            include_resources=include_resources,
+            show_class_arrivals=show_class_arrivals,
+            show_queues=show_queues,
+        )
         with Path.open(filename, "w") as f:
             f.write(mermaid_code)
 
