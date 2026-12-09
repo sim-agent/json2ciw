@@ -745,12 +745,6 @@ class ProcessModel(BaseModel):
             )
             lines.append(f"    class {','.join(blocking_ids)} blocking")
 
-        if blocking_ids:
-            lines.append(
-                "    classDef blocking fill:#ffcccc,stroke:#cc0000,"
-                "stroke-width:2px,color:#000"
-            )
-            lines.append(f"    class {','.join(blocking_ids)} blocking")
 
         # --- Renege nodes ---
         for activity in self.activities:
