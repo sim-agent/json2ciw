@@ -626,9 +626,9 @@ class ProcessModel(BaseModel):
         - **Double circle** ``(( ))``: Resource nodes, rendered when
         ``include_resources=True``.
         - **Cylinder** ``[( )]``: Queue nodes, rendered in front of each
-        non-blocking activity when ``show_queues=True``. A finite
-        ``queue_capacity`` is shown on the queue node instead of the
-        activity node.
+        non-blocking activity when ``show_queues=True`` and filled pale
+        amber. A finite ``queue_capacity`` is shown on the queue node
+        instead of the activity node.
 
         Transition edges with probability < 1.0 are labelled with the
         percentage. Renege edges are always dashed (``-.->``) and, when
@@ -713,6 +713,7 @@ class ProcessModel(BaseModel):
         #     lines.append(f'    {node_id}["{label}"]')
         # --- Activity nodes v1.0.0 handles queue capacities---
         blocking_ids: list[str] = []
+        queue_ids: list[str] = []
         for activity in self.activities:
             node_id = make_node_id(activity.name)
             dist_info = self._summarise_distribution_spec(
@@ -733,6 +734,7 @@ class ProcessModel(BaseModel):
                 if activity.queue_capacity is not None:
                     queue_label += f"<br/>Capacity: {activity.queue_capacity}"
                 lines.append(f'    Queue_{node_id}[("{queue_label}")]')
+                queue_ids.append(f"Queue_{node_id}")
 
             lines.append(f'    {node_id}["{label}"]')
 
@@ -745,6 +747,20 @@ class ProcessModel(BaseModel):
             )
             lines.append(f"    class {','.join(blocking_ids)} blocking")
 
+        if blocking_ids:
+            lines.append(
+                "    classDef blocking fill:#ffcccc,stroke:#cc0000,"
+                "stroke-width:2px,color:#000"
+            )
+            lines.append(f"    class {','.join(blocking_ids)} blocking")
+
+        # Colour queue nodes pale amber. Only emitted when queues are shown,
+        # so the default output is unchanged.
+        if queue_ids:
+            lines.append(
+                "    classDef queue fill:#fff4d6,stroke:#b8860b,color:#000"
+            )
+            lines.append(f"    class {','.join(queue_ids)} queue")
 
         # --- Renege nodes ---
         for activity in self.activities:
