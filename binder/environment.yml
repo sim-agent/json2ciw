@@ -14,7 +14,7 @@ dependencies:
   - python=3.12
   - rich=14.3.3
   - ruff
-  - streamlit=1.55.0
+  - streamlit=1.68.0
   - pip:
     - ciw==3.2.7
     - great-docs==0.14.1
