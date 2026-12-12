@@ -22,6 +22,7 @@ Modified schema to support multiple customer classes and finite queue capacities
 
 ### Changed
 
+* `mulitple_replications` now accepts labels for node names, resource names and customer classes instead of a `ProcessModel`
 * `schema.ProcessModel`, `schema.Activity`. To accomodate `DistribuitionSpec` rather than just `Distribution`. Provides backward compatibility with `0.10
 * `schema.ProcessModel.to_mermaid` handles multiple arrival, services & renege distributions. Arrivals shown as individual flows (collapsable to single) and service/renege is single flows with note that service dist is class specific. Class based routing is shown as edge label by class.  
 * `ProcessModel.to_mermaid` now shows queues as yellow shaded cylinders.
