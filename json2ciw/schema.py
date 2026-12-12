@@ -7,7 +7,7 @@ Mermaid-based views of the model structure.
 
 from collections import defaultdict
 from pathlib import Path
-from typing import Literal, Self, TypeAlias
+from typing import Literal, Self, TypeAlias, Any
 import re
 
 import pandas as pd
@@ -580,6 +580,39 @@ class ProcessModel(BaseModel):
         if context == "renege":
             return f"Class-specific reneging distributions (n={n_classes})"
         return f"Class-specific service distributions (n={n_classes})"
+
+    def result_labels(self) -> dict[str, Any]:
+        """Return display labels.
+
+
+        Returns
+        -------
+        dict of str to Any
+            Dictionary with keys:
+
+            - ``node_names``: list of activity names, in Ciw node order.
+            - ``resource_names``: list of resource names, in Ciw node order.
+            - ``class_labels``: dict mapping customer class name to display
+              label (falling back to the name). Empty for single-class
+              models.
+
+        Examples
+        --------
+        >>> tidy, transfers = multiple_replications(
+        ...     network, **model.result_labels(), num_reps=100
+        ... )
+
+        """
+        return {
+            "node_names": [activity.name for activity in self.activities],
+            "resource_names": [
+                activity.resource.name for activity in self.activities
+            ],
+            "class_labels": {
+                customer_class.name: customer_class.label or customer_class.name
+                for customer_class in self.customer_classes
+            },
+        }
 
 
     def to_mermaid(
