@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Consistent identifier (represents all versions, resolves to latest): https://doi.org/10.5281/zenodo.18879546.
 
-## UNRELEADED (2026-10-01)
+## UNRELEADED (2026-12-12)
 
 This is version 1.0.0 due to a breaking change in the multiple replications interface.
 
@@ -24,12 +24,14 @@ Modified schema to support multiple customer classes and finite queue capacities
 
 * `schema.ProcessModel`, `schema.Activity`. To accomodate `DistribuitionSpec` rather than just `Distribution`. Provides backward compatibility with `0.10
 * `schema.ProcessModel.to_mermaid` handles multiple arrival, services & renege distributions. Arrivals shown as individual flows (collapsable to single) and service/renege is single flows with note that service dist is class specific. Class based routing is shown as edge label by class.  
+* `ProcessModel.to_mermaid` now shows queues as yellow shaded cylinders.
 * `schema.get_distribution_df` displays distributions by class.
 * `schema.get_routing_matrix_df` display routing by class 
 * **BREAKING**: `engine.multiple_replications` now returns a tuple `pd.DataFrame`, `pd.DataFrame` for normal results and transfers between nodes (blocking)
 * `engine.CiwConverter` now handles finite queue capacities
 * `ui.py` module now renders options to toggle queue capacities between infinite and finite.
 * `results.py` has two new functions to handle results for transfers between nodes: `summarise_transfer_results`, `tidy_transfer_to_wide_format`
+
 
 ## 0.11.0 (2026-06-19)
 
