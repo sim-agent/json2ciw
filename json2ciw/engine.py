@@ -473,6 +473,158 @@ class CiwConverter:
 
 def multiple_replications(
     network: ciw.Network,
+    *,
+    node_names: list[str] | None = None,
+    resource_names: list[str] | None = None,
+    class_labels: dict[str, str] | None = None,
+    num_reps: int = 50,
+    runtime: float = 1000.0,
+    warmup: float = 0.0,
+    n_jobs: int = -1,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Run multiple simulation replications and collect node metrics.
+
+    Servers, queue capacities, reneging and customer classes are read from
+    ``network``, so results always describe what was simulated. The name
+    arguments only label the results.
+
+    Parameters
+    ----------
+    network : ciw.Network
+        Configured Ciw network.
+    node_names : list of str or None, optional
+        Display name for each node, in Ciw node order. Defaults to
+        ``"Node 1"``, ``"Node 2"``, ...
+    resource_names : list of str or None, optional
+        Display name of the resource at each node, in Ciw node order.
+        Defaults to ``"Servers"``.
+    class_labels : dict of str to str or None, optional
+        Display labels keyed by Ciw customer class name, e.g.
+        ``{"severe_stroke": "Severe stroke"}``. Classes without a label
+        use their name. Leave as None for single-class networks.
+    num_reps : int, optional
+        Number of replications to run, by default 50.
+    runtime : float, optional
+        Simulation time horizon, by default 1000.0.
+    warmup : float, optional
+        Warmup period to exclude, by default 0.0.
+    n_jobs : int, optional
+        Number of parallel jobs, by default -1.
+
+    Returns
+    -------
+    tuple of pandas.DataFrame
+        A tuple containing:
+
+        - Node-level replication results
+        - Source-to-destination transfer blocking results
+
+        Both include ``customer_class`` (the Ciw class name, or ``"All"``
+        on overall rows) and ``customer_class_label``. The transfer
+        blocking DataFrame is empty when no node has a finite queue
+        capacity.
+
+    Raises
+    ------
+    ValueError
+        If the number of names does not match the number of nodes.
+
+    Examples
+    --------
+    >>> tidy, transfers = multiple_replications(
+    ...     network, **model.result_labels(), num_reps=100
+    ... )
+
+    """
+    n_nodes = network.number_of_nodes
+    node_names = node_names or [f"Node {i + 1}" for i in range(n_nodes)]
+    resource_names = resource_names or ["Servers"] * n_nodes
+
+    has_queue_capacities = any(
+        math.isfinite(centre.queueing_capacity)
+        for centre in network.service_centres
+    )
+
+    # Build a mapping from node_id (1-indexed) to node info. strict=True
+    # raises a ValueError if the name lists do not match the network.
+    node_metadata = {}
+    for idx, (centre, node_name, resource_name) in enumerate(
+        zip(network.service_centres, node_names, resource_names, strict=True)
+    ):
+        node_metadata[idx + 1] = {
+            "activity_name": node_name,
+            "resource_name": resource_name,
+            "resource_capacity": centre.number_of_servers,
+            "has_reneging": any(
+                c.reneging_time_distributions[idx] is not None
+                for c in network.customer_classes.values()
+            ),
+            "queue_capacity": centre.queueing_capacity,
+        }
+
+    # Ciw names the only class of a single-class network "Customer".
+    # Report overall rows only in that case.
+    customer_classes = list(network.customer_class_names)
+    if customer_classes == ["Customer"]:
+        customer_classes = []
+
+    # Run independent replications in parallel, one per seed
+    results = Parallel(n_jobs=n_jobs)(
+        delayed(_single_run)(
+            network=network,
+            node_metadata=node_metadata,
+            customer_classes=customer_classes,
+            has_queue_capacities=has_queue_capacities,
+            rep=rep,
+            warmup=warmup,
+            runtime=runtime,
+        )
+        for rep in range(num_reps)
+    )
+
+    # Each replication returns a tuple: (node_rows, transfer_blocking_rows).
+    node_records = [row for node_rows, _ in results for row in node_rows]
+    transfer_records = [row for _, rows in results for row in rows]
+
+    node_results = pd.DataFrame.from_records(node_records)
+
+    # Defining columns explicitly means that models with no queue
+    # capacities return an empty but correctly structured DataFrame.
+    transfer_result_columns = [
+        "rep",
+        "measure_scope",
+        "customer_class",
+        "source_node_id",
+        "source_activity_name",
+        "destination_node_id",
+        "destination_activity_name",
+        "n_transfers",
+        "n_blocked",
+        "blocking_probability",
+        "mean_blocking_delay",
+        "mean_blocking_delay_given_blocked",
+    ]
+
+    transfer_results = pd.DataFrame.from_records(
+        transfer_records,
+        columns=transfer_result_columns,
+    )
+
+    # Add a display label next to each class name. Classes without a
+    # label, and "All" on overall rows, keep their name.
+    labels = class_labels or {}
+    for df in (node_results, transfer_results):
+        df.insert(
+            df.columns.get_loc("customer_class") + 1,
+            "customer_class_label",
+            df["customer_class"].map(labels).fillna(df["customer_class"]),
+        )
+
+    return node_results, transfer_results
+
+
+def multiple_replications_old(
+    network: ciw.Network,
     process_model: "ProcessModel",
     num_reps: int = 50,
     runtime: float = 1000.0,
