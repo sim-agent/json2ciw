@@ -87,9 +87,9 @@ print("Quick simulation run worked!")
 ## Run the model for multiple replications
 
 ```{python}
-df_reps = multiple_replications(
+df_reps, df_transfers = multiple_replications(
     network,
-    model_instance,
+    **model_instance.result_labels(),
     num_reps=5,
     runtime=2880,
     warmup=1440,
